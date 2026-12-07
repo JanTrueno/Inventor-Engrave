@@ -20,8 +20,11 @@ namespace Engrave.Core
     /// <summary>The panel's settings, remembered between sessions in %APPDATA%\Engrave\settings.json.</summary>
     internal sealed class EngraveSettings
     {
+        /// <summary>Version of the settings file; 2 since the default depth went from 0.5 to 0.2 mm.</summary>
+        public int Version { get; set; }   // 0 in older files, which have no Version
+
         /// <summary>Maximum engraving depth in mm; never more than a quarter of the sheet thickness.</summary>
-        public double DepthMm { get; set; } = 0.5;
+        public double DepthMm { get; set; } = 0.2;
 
         /// <summary>Text height in mm; 0 keeps Inventor's default sketch text size.</summary>
         public double TextHeightMm { get; set; }
@@ -79,6 +82,8 @@ namespace Engrave.Core
                     s.PropertyNames = new List<string>();
                     s.IncludeProperty = false;
                     s.PropertyName = "";
+                    if (s.Version < 2 && Math.Abs(s.DepthMm - 0.5) < 1e-9) s.DepthMm = 0.2;   // the old default
+                    s.Version = 2;
                     return s;
                 }
             }

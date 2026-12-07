@@ -57,7 +57,9 @@ Inventor and run it. It installs per user (no admin rights); uninstall via Windo
 - **Cancel**: closes the panel and puts every part back as it was when you started. Until you click **Done**, a
   replaced or deleted engraving is kept aside in the part (suppressed, named `Graveer (old)`), so Cancel can bring it
   back; Done removes it.
-- **Safe depth**: 0.5 mm by default, never more than a quarter of the thickness for sheet metal.
+- **Safe depth**: 0.2 mm by default, never more than a quarter of the thickness for sheet metal. After changing the
+  depth, **Apply depth to all engravings** (in Settings) gives every existing engraving in the list the new depth;
+  Cancel puts the old depth back.
 - Nothing is saved for you.
 
 ## Requirements

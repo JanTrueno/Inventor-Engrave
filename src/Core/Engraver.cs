@@ -223,6 +223,29 @@ namespace Engrave.Core
             try { part.Update2(true); } catch (Exception ex) { warnings.Add("Updating the part failed: " + ex.Message); }
         }
 
+        /// <summary>The depth parameter of the engraving, or null (none, or an older extrude cut).</summary>
+        public static Parameter DepthOf(PartDocument part)
+        {
+            try { return (Find(part) as EmbossFeature)?.Depth; }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// Gives the engraving the depth from the settings (never more than a quarter of the sheet thickness). Returns
+        /// false when the part has no emboss engraving whose depth can be changed.
+        /// </summary>
+        public static bool SetDepth(PartDocument part, EngraveSettings settings)
+        {
+            Parameter p = DepthOf(part);
+            if (p == null) return false;
+            double depth = Depth(part, settings);
+            double now;
+            try { now = Convert.ToDouble(p.Value); } catch { now = double.NaN; }
+            if (Math.Abs(now - depth) > 1e-9) p.Value = depth;
+            part.Update2(true);
+            return true;
+        }
+
         // ----- set aside until Done / Cancel --------------------------------------------------------------------
 
         /// <summary>
@@ -268,7 +291,7 @@ namespace Engrave.Core
         /// Cancel: puts the part back as it was before the run. What this run made is removed and what it set aside
         /// comes back; an engraving that was only edited gets its text boxes back from <paramref name="before"/>.
         /// </summary>
-        public static void Revert(PartDocument part, bool hadEngraving, List<TextState> before, List<string> warnings)
+        public static void Revert(PartDocument part, bool hadEngraving, List<TextState> before, string depthBefore, List<string> warnings)
         {
             PartComponentDefinition def = part.ComponentDefinition;
             DeleteSketches(def, SketchName + NewSuffix);
@@ -291,6 +314,11 @@ namespace Engrave.Core
                 }
             }
             if (hadEngraving && before != null) Restore(Find(part), before, warnings);
+            if (hadEngraving && depthBefore != null)
+            {
+                Parameter p = DepthOf(part);
+                if (p != null) { try { p.Expression = depthBefore; } catch (Exception ex) { warnings.Add("Putting the depth back failed: " + ex.Message); } }
+            }
             SetEngravedProperty(part, Find(part) != null, warnings);
             try { part.Update2(true); } catch (Exception ex) { warnings.Add("Updating the part failed: " + ex.Message); }
         }

@@ -75,6 +75,7 @@ namespace Engrave.UI
             public bool HadEngraving;
             public bool SetAside;                        // its engraving was replaced or deleted in this run
             public List<Engraver.TextState> Before;      // the text boxes before the first edit
+            public string DepthBefore;                   // the depth expression before the first depth update
         }
 
         private readonly Dictionary<string, PartState> _touched = new Dictionary<string, PartState>(StringComparer.OrdinalIgnoreCase);
@@ -233,6 +234,7 @@ namespace Engrave.UI
             _panel.EditRequested += OnEdit;
             _panel.DeleteRequested += OnDelete;
             _panel.DeleteAllRequested += OnDeleteAll;
+            _panel.UpdateDepthRequested += OnUpdateDepth;
             _panel.SettingsChanged += OnSettingsChanged;
 
             if (_drawing == null) CreateHighlightSets(_top);
@@ -972,6 +974,59 @@ namespace Engrave.UI
             DeleteEngravings(engraved, "Delete All Engravings");
         }
 
+        /// <summary>Gives every engraving in the list the depth from the settings (one undo step; Cancel puts it back).</summary>
+        private void OnUpdateDepth()
+        {
+            if (_mode != PanelMode.Picking) return;
+            string error = _panel.ReadSettings(_settings);
+            if (error != null) { _panel.SetStatus(error, true); return; }
+            var engraved = new List<Item>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Item item in _items)
+                if (seen.Add(((Document)item.Part).FullFileName) && Engraver.Find(item.Part) != null) engraved.Add(item);
+            if (engraved.Count == 0) { _panel.SetStatus("There are no engravings to update.", false); return; }
+
+            bool wasPicking = _events != null;
+            StopPicking();
+            var warnings = new List<string>();
+            int updated = 0, skipped = 0;
+            Transaction tx = _app.TransactionManager.StartTransaction(engraved.Count == 1 ? UndoDocument(engraved[0]) : (_Document)_top, "Update Engraving Depth");
+            try
+            {
+                foreach (Item item in engraved)
+                {
+                    try
+                    {
+                        Parameter p = Engraver.DepthOf(item.Part);
+                        if (p == null) { skipped++; continue; }   // an older extrude cut: no emboss depth
+                        PartState st = Touch(item.Part);
+                        if (st.DepthBefore == null && !st.SetAside) st.DepthBefore = p.Expression;   // for Cancel
+                        if (Engraver.SetDepth(item.Part, _settings)) { updated++; }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write("Updating the depth of " + item.Part.FullDocumentName + " failed: " + ex);
+                        warnings.Add(item.Name + ": " + ex.Message);
+                    }
+                }
+                tx.End();
+                if (updated > 0) _changes++;
+            }
+            catch (Exception ex)
+            {
+                try { tx.Abort(); } catch { }
+                warnings.Add(ex.Message);
+            }
+            try { _asm?.Update(); } catch { }
+            try { _app.ActiveView.Update(); } catch { }
+            RefreshExisting();
+            string status = "Depth " + EngraveSettings.Format(_settings.DepthMm) + " mm set on " + updated + (updated == 1 ? " engraving" : " engravings") + ".";
+            if (skipped > 0) status += " " + skipped + " older " + (skipped == 1 ? "engraving is an extrude cut" : "engravings are extrude cuts") + " and kept " + (skipped == 1 ? "its" : "their") + " depth.";
+            if (warnings.Count > 0) status += " " + string.Join(" ", warnings);
+            _panel.SetStatus(status, warnings.Count > 0);
+            if (_current >= 0 && wasPicking) StartPicking();
+        }
+
         private void DeleteEngravings(List<Item> items, string undoName)
         {
             bool wasPicking = _events != null;
@@ -1111,7 +1166,7 @@ namespace Engrave.UI
             try { tx = _app.TransactionManager.StartTransaction((_Document)_top, "Cancel Engrave"); } catch { }
             foreach (PartState st in _touched.Values)
             {
-                try { Engraver.Revert(st.Part, st.HadEngraving, st.Before, warnings); }
+                try { Engraver.Revert(st.Part, st.HadEngraving, st.Before, st.DepthBefore, warnings); }
                 catch (Exception ex)
                 {
                     Log.Write("Putting " + st.Part.FullDocumentName + " back failed: " + ex);

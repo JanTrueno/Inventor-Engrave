@@ -119,6 +119,10 @@ namespace Engrave.UI
         public event Action<int> EditRequested;
         public event Action<int> DeleteRequested;
         public event Action DeleteAllRequested;
+
+        /// <summary>Give every existing engraving the depth set in the settings.</summary>
+        public event Action UpdateDepthRequested;
+        private InventorButton _updateDepth;
         public event Action SettingsChanged;
 
         public EngravePanel(Theme theme, bool assembly)
@@ -357,6 +361,7 @@ namespace Engrave.UI
             _existing.Enabled = idle;
             _edit.Enabled = _delete.Enabled = idle && SelectedExisting() >= 0;
             _deleteAll.Enabled = idle && _existing.Items.Count > 0;
+            if (_updateDepth != null) _updateDepth.Enabled = idle && _existing.Items.Count > 0;
         }
 
         // ----- settings -----------------------------------------------------------------------------------------
@@ -571,6 +576,9 @@ namespace Engrave.UI
         {
             var t = Table();
             Row(t, "Depth (mm)", _depth);
+            _updateDepth = new InventorButton(_theme, "Apply depth to all engravings", false) { Width = 190 };
+            _tips.SetToolTip(_updateDepth, "Gives every existing engraving in the list this depth (Cancel puts the old depth back)");
+            Wide(t, _updateDepth);
             Row(t, "Height (mm)", _height);
             Wide(t, _topInside);
             Row(t, "Placeholder", _placeholder);
@@ -740,6 +748,7 @@ namespace Engrave.UI
             _edit.Click += (s, e) => { int i = SelectedExisting(); if (i >= 0) EditRequested?.Invoke(i); };
             _delete.Click += (s, e) => { int i = SelectedExisting(); if (i >= 0) DeleteRequested?.Invoke(i); };
             _deleteAll.Click += (s, e) => DeleteAllRequested?.Invoke();
+            _updateDepth.Click += (s, e) => UpdateDepthRequested?.Invoke();
 
             foreach (FieldBox box in new[] { _depth, _height, _maxChars, _placeholder })
                 box.TextChanged += (s, e) => { if (!_loading) SettingsChanged?.Invoke(); };
